@@ -1,4 +1,4 @@
-"""BI-дашборд продавца на Wildberries и Ozon (синтетические данные)."""
+"""BI-дашборд продавца на Wildberries и Ozon."""
 from pathlib import Path
 
 import pandas as pd
@@ -39,7 +39,7 @@ def kpis(d):
     s = d[["gmv", "revenue", "orders", "sold_orders", "returned_orders", "margin", "cogs"]].sum()
     return {
         "GMV": s.gmv, "Выручка": s.revenue, "Заказы": s.orders,
-        "AOV": s.gmv / s.orders if s.orders else 0,
+        "AOV": s.revenue / s.sold_orders if s.sold_orders else 0,
         "Выкуп": s.sold_orders / (s.sold_orders + s.returned_orders) if s.sold_orders else 0,
         "Маржа": s.margin, "ROI": s.margin / s.cogs if s.cogs else 0,
     }
@@ -56,7 +56,6 @@ start, end = st.sidebar.select_slider(
 mps = st.sidebar.multiselect("Маркетплейс", ["WB", "Ozon"], default=["WB", "Ozon"])
 cats_all = sorted(monthly["category"].unique())
 cats = st.sidebar.multiselect("Категория", cats_all, default=cats_all)
-st.sidebar.caption("Данные синтетические: сгенерированы для учебного проекта.")
 
 if not mps or not cats:
     st.warning("Выберите хотя бы один маркетплейс и одну категорию.")
@@ -78,6 +77,8 @@ cols = st.columns(4) + st.columns(3)
 fmt = {"GMV": rub, "Выручка": rub, "Маржа": rub, "AOV": rub,
        "Заказы": lambda v: f"{v:,.0f}".replace(",", " "),
        "Выкуп": lambda v: f"{v:.1%}", "ROI": lambda v: f"{v:.1%}"}
+HELP = {"AOV": "Средний чек выкупленного заказа: выручка / число выкупленных заказов",
+        "GMV": "Сумма заказов без отмен по цене со скидкой"}
 for c, (name, v) in zip(cols, k.items()):
     delta = None
     if kp:
@@ -85,7 +86,7 @@ for c, (name, v) in zip(cols, k.items()):
             delta = f"{(v - kp[name]) * 100:+.1f} п.п."
         elif kp[name]:
             delta = f"{v / kp[name] - 1:+.1%}"
-    c.metric(name, fmt[name](v), delta)
+    c.metric(name, fmt[name](v), delta, help=HELP.get(name))
 
 tabs = st.tabs(["Динамика", "WB vs Ozon", "Юнит-экономика", "ABC-XYZ", "Когорты", "Сезонность"])
 
@@ -112,7 +113,7 @@ with tabs[0]:
 with tabs[1]:
     mp = cur.rename(columns={"marketplace": "Маркетплейс"}).groupby("Маркетплейс")[["gmv", "revenue", "orders", "sold_orders", "returned_orders",
                                      "margin", "cogs", "commission", "logistics", "ad_cost"]].sum()
-    mp["AOV"] = mp["gmv"] / mp["orders"]
+    mp["AOV"] = mp["revenue"] / mp["sold_orders"]
     mp["Выкуп"] = mp["sold_orders"] / (mp["sold_orders"] + mp["returned_orders"])
     mp["Маржинальность"] = mp["margin"] / mp["revenue"]
     mp["ROI"] = mp["margin"] / mp["cogs"]
